@@ -47,7 +47,7 @@ class Episode:
         """Сцена с подставленными путями и длительностями аудио (для рендера)."""
         s = json.loads(json.dumps(self.scene(sid)))
         for b in s.get("beats", []):
-            a = b.get("audio")
+            a = b.get("audio") or self._auto_audio(b)
             if a:
                 p = (self.dir / a).resolve()
                 if not p.exists():
@@ -59,6 +59,17 @@ class Episode:
                 b["audio_hash"] = file_hash(p)
         return s
 
+    def _auto_audio(self, beat):
+        """Ищет audio/<номер фразы>.mp3|wav (например audio/4.2.mp3)."""
+        n = beat.get("n")
+        if not n:
+            return None
+        for ext in (".wav", ".mp3", ".WAV", ".MP3"):
+            p = self.dir / "audio" / f"{n}{ext}"
+            if p.exists():
+                return f"audio/{n}{ext}"
+        return None
+
     def full_text(self):
         """Полный текст диктора по сценам — для записи озвучки."""
         lines = []
@@ -66,6 +77,6 @@ class Episode:
             lines.append(f"## {s['id']} — {s.get('title', '')}")
             for b in s.get("beats", []):
                 if b.get("text"):
-                    lines.append(f"[{s['id']}/{b['id']}] {b['text']}")
+                    lines.append(f"{b.get('n', b['id'])}. {b['text']}")
             lines.append("")
         return "\n".join(lines)

@@ -130,9 +130,16 @@ class House(VGroup):
         # окна и дверь в проёмах
         self.windows = VGroup()
         self.door = VGroup()
+        self.opening_boxes = []   # (x0, x1, y0, y1, это_дверь)
+        self.lintels = VGroup()   # перемычки над проёмами
         for (ox0, ox1, r0, r1) in s.openings:
             x0, x1 = left + ox0, left + ox1
             y0, y1 = wall_y0 + r0 * s.block_h, wall_y0 + r1 * s.block_h
+            self.opening_boxes.append((x0, x1, y0, y1, r0 == 0))
+            lt = Rectangle(width=(x1 - x0) + 0.5, height=s.block_h, fill_color=P.CONCRETE, fill_opacity=1,
+                           stroke_color=P.INK, stroke_width=S.OUTLINE_THIN)
+            lt.move_to([(x0 + x1) / 2, y1 + s.block_h / 2, 0])
+            self.lintels.add(lt)
             w, h = x1 - x0, y1 - y0
             if r0 == 0:  # дверь
                 d = RoundedRectangle(width=w - 0.08, height=h - 0.06, corner_radius=0.04,

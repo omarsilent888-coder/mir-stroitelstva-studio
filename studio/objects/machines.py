@@ -1,6 +1,6 @@
 """Строительная техника студии. Все машины — в фирменном цвете P.MACHINE."""
 import numpy as np
-from manim import (VGroup, Rectangle, RoundedRectangle, Circle, Polygon, Line, Dot,
+from manim import (VGroup, Rectangle, RoundedRectangle, Circle, Ellipse, Polygon, Line, Dot,
                    UP, DOWN, LEFT, RIGHT, ORIGIN, PI, Rotate, AnimationGroup, UpdateFromAlphaFunc, rate_functions)
 
 from ..style import P, S
@@ -104,3 +104,102 @@ class Excavator(VGroup):
 
     def bucket_tip(self):
         return self.bucket.get_vertices()[2]
+
+
+def _track(width, height=0.45):
+    ink = dict(stroke_color=P.INK, stroke_width=S.OUTLINE)
+    t = RoundedRectangle(width=width, height=height, corner_radius=height / 2, fill_color=P.TIRE, fill_opacity=1, **ink)
+    t.move_to(UP * height / 2)
+    wheels = VGroup(*[Circle(radius=height * 0.3, fill_color=P.METAL, fill_opacity=1, **ink).move_to([x, height / 2, 0])
+                      for x in np.linspace(-width / 2 + height / 2, width / 2 - height / 2, 4)])
+    return VGroup(t, wheels)
+
+
+def _wheel(r, x):
+    ink = dict(stroke_color=P.INK, stroke_width=S.OUTLINE)
+    return VGroup(Circle(radius=r, fill_color=P.TIRE, fill_opacity=1, **ink),
+                  Circle(radius=r * 0.45, fill_color=P.METAL, fill_opacity=1, **ink)).move_to([x, r, 0])
+
+
+class Bulldozer(VGroup):
+    """Бульдозер, смотрит вправо, отвал спереди. Опорная точка — низ гусениц."""
+
+    def __init__(self, scale=1.0, **kw):
+        super().__init__(**kw)
+        ink = dict(stroke_color=P.INK, stroke_width=S.OUTLINE)
+        track = _track(2.4)
+        body = RoundedRectangle(width=1.9, height=0.65, corner_radius=0.08, fill_color=P.MACHINE, fill_opacity=1, **ink).move_to([-0.1, 0.8, 0])
+        cab = Polygon([-0.9, 1.1, 0], [0.1, 1.1, 0], [0.0, 1.95, 0], [-0.85, 1.95, 0], fill_color=P.MACHINE, fill_opacity=1, **ink)
+        glass = Polygon([-0.75, 1.22, 0], [-0.05, 1.22, 0], [-0.12, 1.83, 0], [-0.72, 1.83, 0], fill_color=P.GLASS, fill_opacity=1,
+                        stroke_color=P.INK, stroke_width=S.OUTLINE_THIN)
+        pipe = Rectangle(width=0.09, height=0.4, fill_color=P.TIRE, fill_opacity=1, **ink).move_to([0.55, 1.3, 0])
+        arm = Line([0.7, 0.55, 0], [1.45, 0.45, 0], stroke_color=P.MACHINE_DARK, stroke_width=10)
+        self.blade = Polygon([1.4, 0.0, 0], [1.65, 0.05, 0], [1.75, 0.95, 0], [1.45, 0.9, 0], fill_color=P.MACHINE_DARK, fill_opacity=1, **ink)
+        self.add(track, arm, body, pipe, cab, glass, self.blade)
+        self.scale(scale, about_point=ORIGIN)
+
+
+class MixerTruck(VGroup):
+    """Автобетоносмеситель, смотрит вправо. self.drum вращается (полосы двигаются через rotate_drum)."""
+
+    def __init__(self, scale=1.0, **kw):
+        super().__init__(**kw)
+        ink = dict(stroke_color=P.INK, stroke_width=S.OUTLINE)
+        chassis = Rectangle(width=4.0, height=0.25, fill_color=P.TIRE, fill_opacity=1, **ink).move_to([0, 0.55, 0])
+        cab = Polygon([1.2, 0.65, 0], [2.1, 0.65, 0], [2.1, 1.35, 0], [1.85, 1.75, 0], [1.2, 1.75, 0], fill_color=P.MACHINE, fill_opacity=1, **ink)
+        glass = Polygon([1.55, 1.15, 0], [2.0, 1.15, 0], [2.0, 1.35, 0], [1.82, 1.62, 0], [1.55, 1.62, 0], fill_color=P.GLASS, fill_opacity=1,
+                        stroke_color=P.INK, stroke_width=S.OUTLINE_THIN)
+        self.drum = Ellipse(width=2.7, height=1.25, fill_color=P.METAL, fill_opacity=1, **ink).move_to([-0.35, 1.3, 0]).rotate(0.12)
+        self.stripes = VGroup(*[Line([x - 0.18, 0.88, 0], [x + 0.18, 1.72, 0], stroke_color=P.MACHINE, stroke_width=8)
+                                for x in np.linspace(-1.3, 0.6, 4)])
+        self.stripes.rotate(0.12, about_point=self.drum.get_center())
+        chute = Polygon([-1.75, 1.0, 0], [-1.55, 1.15, 0], [-2.2, 0.55, 0], [-2.35, 0.65, 0], fill_color=P.INK_SOFT,
+                        fill_opacity=1, **ink)
+        wheels = VGroup(_wheel(0.33, -1.4), _wheel(0.33, -0.65), _wheel(0.33, 1.6))
+        self.chute = chute
+        self.add(chassis, self.drum, self.stripes, cab, glass, chute, wheels)
+        self.scale(scale, about_point=ORIGIN)
+
+    def spin(self, mob=None):
+        """Updater: полосы бегут по барабану, создавая ощущение вращения."""
+        drum_c = self.drum.get_center()
+        w = self.drum.width * 0.8
+        base = [s.get_center()[0] for s in self.stripes]
+
+        def upd(m, dt):
+            for s in m.stripes:
+                s.shift(RIGHT * dt * 0.6)
+                if s.get_center()[0] > m.drum.get_center()[0] + w / 2:
+                    s.shift(LEFT * w)
+        return upd
+
+
+class DrillRig(VGroup):
+    """Буровая установка для изысканий: колёсное шасси + мачта + бур (self.bit — линия бура)."""
+
+    def __init__(self, scale=1.0, **kw):
+        super().__init__(**kw)
+        ink = dict(stroke_color=P.INK, stroke_width=S.OUTLINE)
+        body = RoundedRectangle(width=2.4, height=0.5, corner_radius=0.08, fill_color=P.MACHINE, fill_opacity=1, **ink).move_to([0, 0.75, 0])
+        cab = Polygon([-1.2, 1.0, 0], [-0.45, 1.0, 0], [-0.45, 1.7, 0], [-1.0, 1.7, 0], [-1.2, 1.4, 0], fill_color=P.MACHINE, fill_opacity=1, **ink)
+        glass = Polygon([-1.05, 1.12, 0], [-0.55, 1.12, 0], [-0.55, 1.6, 0], [-0.95, 1.6, 0], fill_color=P.GLASS, fill_opacity=1,
+                        stroke_color=P.INK, stroke_width=S.OUTLINE_THIN)
+        mast = Rectangle(width=0.16, height=2.6, fill_color=P.MACHINE_DARK, fill_opacity=1, **ink).move_to([0.95, 2.3, 0])
+        brace = Line([0.2, 1.0, 0], [0.9, 2.6, 0], stroke_color=P.MACHINE_DARK, stroke_width=6)
+        self.bit_x = 0.95 * scale
+        self.add(_wheel(0.3, -0.75), _wheel(0.3, 0.75), body, brace, mast, cab, glass)
+        self.scale(scale, about_point=ORIGIN)
+
+
+class VibroPlate(VGroup):
+    """Виброплита с ручкой. Опорная точка — низ плиты."""
+
+    def __init__(self, scale=1.0, **kw):
+        super().__init__(**kw)
+        ink = dict(stroke_color=P.INK, stroke_width=S.OUTLINE)
+        plate = Rectangle(width=0.7, height=0.1, fill_color=P.METAL, fill_opacity=1, **ink).move_to([0, 0.05, 0])
+        motor = RoundedRectangle(width=0.5, height=0.32, corner_radius=0.06, fill_color=P.MACHINE, fill_opacity=1, **ink).move_to([0, 0.28, 0])
+        handle = Line([-0.1, 0.35, 0], [-0.75, 1.0, 0], stroke_color=P.INK, stroke_width=5)
+        grip = Line([-0.85, 0.95, 0], [-0.65, 1.08, 0], stroke_color=P.INK, stroke_width=9)
+        self.add(handle, grip, plate, motor)
+        self.scale(scale, about_point=ORIGIN)
