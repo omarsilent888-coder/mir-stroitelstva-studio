@@ -172,33 +172,106 @@ def pin_to_frame(scene, mob, offset):
 
 # ---------------------------------------------------------------- сцены
 class S01EmptyPlot(StudioScene):
-    """Крючок: красивый пустой участок и вопрос."""
+    """Хук: за 6 секунд дом вырастает на пустом поле, «рентген» в три точки, перемотка назад и вопрос."""
 
     def construct(self):
-        d = site(0)
-        self.add(d["bg"], d["ground"])
-        self.camera.frame.set(width=12).move_to([0, 0.3, 0])
+        d = site(14)
+        house = d["house"]
+        self.add(d["bg"], d["sun"], d["clouds"], d["ground"], d["trees"])
+        for cl in d["clouds"]:
+            drift(cl, 0.15)
+        self.camera.frame.set(width=13).move_to([0, 0.4, 0])
+        self.drift(0.015)
+        bob = Person(1.0, "builder", tool="hammer").move_to([-5.0, SURFACE, 0], aligned_edge=DOWN)
+        ann = Person(1.0, "builder", tool="trowel", facing=-1).move_to([5.0, SURFACE, 0], aligned_edge=DOWN)
+        strip, pit = strip_rect(), pit_rect()
+        steps = [   # (подпись, объект, анимация, звук)
+            ("Месяц 1", strip, lambda m: A.remove_soil(m), "dig"),
+            (None, pit, lambda m: A.remove_soil(m), "dump"),
+            (None, house.cushion, lambda m: A.grow_up(m), "vibro"),
+            ("Месяц 2", d["foundation"], lambda m: A.pour(m), "pour"),
+            ("Месяц 3", VGroup(house.walls, house.lintels), lambda m: AnimationGroup(A.build_rows(house.walls, lag=0.12, per_block_lag=0.02),
+                                                                                    FadeIn(house.lintels)), "block"),
+            (None, VGroup(d["belt"], house.slab), lambda m: A.drop_in(m, 0.8), "thud"),
+            ("Месяц 4", d["roof"], lambda m: A.drop_in(m, 1.2), "thud"),
+            ("Месяц 5", d["plaster"], lambda m: FadeIn(m), "pop"),
+            (None, d["openings"], lambda m: LaggedStart(*[A.pop_in(o) for o in m], lag_ratio=0.15), "click"),
+        ]
         with self.beat("hook") as b:
-            self.play(FadeIn(d["sun"], scale=0.6), *[FadeIn(drift(cl, 0.12)) for cl in d["clouds"]], run_time=b.share(0.15))
-            self.play(LaggedStart(*[A.pop_in(t) for t in d["trees"]], lag_ratio=0.3), run_time=b.share(0.3))
-            self.play(self.cam_to([0, 0.0, 0], width=14.2, run_time=b.rest(0.5)))
+            self.sfx("birds", gain_db=-4, dur=3)
+            title = Plate("Пустое поле", size=34)
+            title.move_to(self.camera.frame.get_corner(UL) + RIGHT * 2.2 + DOWN * 0.9)
+            self.play(A.pop_in(title), run_time=0.5)
+            self.sfx("pop", delay=-0.4)
+            self.wait(b.share(0.08))
+            month = Plate("Месяц 1", size=30, color=P.ACCENT)
+            month.move_to(self.camera.frame.get_corner(UR) + LEFT * 1.6 + DOWN * 0.7)
+            self.pin(month)
+            self.play(FadeOut(title), FadeIn(bob, shift=RIGHT), FadeIn(ann, shift=LEFT), FadeIn(month), run_time=0.4)
+            self.sfx("rise", delay=0.2, gain_db=-6)
+            t_step = b.share(0.42) / len(steps)
+            for text, mob, make, snd in steps:
+                self.add(mob, bob, ann)
+                if text:
+                    month.become(Plate(text, size=30, color=P.ACCENT).move_to(month))
+                self.sfx(snd, gain_db=-2, dur=t_step + 0.2 if snd in ("vibro", "pour") else None)
+                if snd == "block":
+                    for k in range(4):
+                        self.sfx("block", delay=t_step * k / 4, gain_db=-4)
+                self.play(make(mob), bob.work(run_time=t_step), ann.work(run_time=t_step), run_time=t_step)
+            # отмостка и газон: котлован засыпан
+            self.add(d["apron"], bob, ann)
+            month.become(Plate("Месяц 6", size=30, color=P.OK).move_to(month))
+            self.play(FadeOut(strip), FadeOut(pit), FadeIn(d["apron"]), bob.gesture("cheer", 0.9), ann.gesture("cheer", 0.9), run_time=0.9)
+            self.sfx("ding", delay=-0.6)
+            # «рентген» в трёх точках: под землёй, в стене, под крышей
+            self.drift(0)
+            under = Plate("под землёй", size=26)
+            self.play(self.punch([0, SURFACE - 0.3, 0], 5.2), FadeOut(month), run_time=0.35)
+            under.move_to([0, SURFACE - 1.0, 0])
+            self.play(A.pop_in(under), house.foundation.animate.set_color(P.ACCENT).set_stroke(P.INK, 2), run_time=b.share(0.07))
+            self.play(house.foundation.animate.set_fill(P.CONCRETE).set_stroke(P.INK, S.OUTLINE), run_time=0.2)
+            self.play(self.punch([house.left + 1.2, house.wall_y0 + 1.0, 0], 4.2), FadeOut(under), run_time=0.35)
+            inside = Plate("внутри стен", size=26).move_to([house.left + 0.8, house.wall_y0 + 0.45, 0])
+            self.play(d["plaster"].animate.set_opacity(0.15), A.pop_in(inside), run_time=b.share(0.07))
+            self.play(self.punch([0, house.wall_top + 1.0, 0], 5.0), FadeOut(inside), d["plaster"].animate.set_opacity(1),
+                      run_time=0.35)
+            roofin = Plate("под крышей", size=26).move_to([1.25, house.wall_top + 1.95, 0])
+            self.play(house.roof_cover.animate.set_opacity(0.12), A.pop_in(roofin), run_time=b.share(0.07))
+            # перемотка назад к пустому полю
+            built = [d["apron"], d["openings"], d["plaster"], d["roof"], house.slab, d["belt"], house.lintels, house.walls,
+                     d["foundation"], house.cushion]
+            self.sfx("swoosh_down", gain_db=2)
+            self.play(FadeOut(roofin), self.cam_to([0, 0.2, 0], width=11, run_time=b.rest(0.7)),
+                      LaggedStart(*[FadeOut(m, shift=UP * 0.4) for m in built], lag_ratio=0.08), run_time=b.rest(0.7))
+            self.remove(*built)
         with self.beat("question") as b:
-            q = Plate("С чего начинается дом?", size=40).move_to([0, 2.3, 0])
-            self.play(FadeIn(q, shift=DOWN * 0.2), run_time=b.share(0.12))
-            opts = VGroup(Plate("Кирпич?", size=30), Plate("Бетон?", size=30)).arrange(RIGHT, buff=1.2).move_to([0, 0.9, 0])
-            self.play(LaggedStart(*[A.pop_in(o) for o in opts], lag_ratio=0.5), run_time=b.share(0.2))
+            self.drift(0.004)
+            q = Plate("С чего начинается дом?", size=40).move_to([0, 1.95, 0])
+            self.play(A.pop_in(q), bob.walk_to(-1.9, run_time=b.share(0.14)), ann.walk_to(2.2, run_time=b.share(0.14)),
+                      run_time=b.share(0.14))
+            self.sfx("pop", delay=-0.3)
+            opts = VGroup(Plate("Кирпич?", size=30), Plate("Бетон?", size=30)).arrange(RIGHT, buff=1.4).move_to([0, 0.9, 0])
+            for o in opts:
+                self.sfx("pop")
+                self.play(A.pop_in(o), bob.gesture("think", 0.5), run_time=b.share(0.07))
             crosses = VGroup(*[Cross(o, stroke_color=P.BAD, stroke_width=6, scale_factor=0.8) for o in opts])
-            self.play(LaggedStart(*[Create(x) for x in crosses], lag_ratio=0.5), run_time=b.share(0.15))
+            self.sfx("buzz")
+            self.play(LaggedStart(*[Create(x) for x in crosses], lag_ratio=0.4), ann.gesture("nod", 0.6), run_time=b.share(0.11))
             stakes = VGroup(*[Polygon([x - 0.05, SURFACE + 0.6, 0], [x + 0.05, SURFACE + 0.6, 0], [x, SURFACE, 0],
-                                      fill_color=P.WOOD, fill_opacity=1, stroke_color=P.INK, stroke_width=1.5) for x in (-1.5, 1.5)])
-            rope = Line([-1.5, SURFACE + 0.45, 0], [1.5, SURFACE + 0.45, 0], stroke_color="#FFFFFF", stroke_width=4)
-            self.play(FadeOut(opts), FadeOut(crosses), LaggedStart(*[A.drop_in(s, 0.8) for s in stakes], lag_ratio=0.3),
-                      run_time=b.share(0.2))
-            self.play(Create(rope), self.cam_to([0, -0.4, 0], width=8, run_time=b.rest(0.6)), run_time=b.rest(0.6))
+                                      fill_color=P.WOOD, fill_opacity=1, stroke_color=P.INK, stroke_width=1.5) for x in (-1.2, 1.2)])
+            rope = Line([-1.2, SURFACE + 0.45, 0], [1.2, SURFACE + 0.45, 0], stroke_color="#FFFFFF", stroke_width=4)
+            self.play(FadeOut(opts), FadeOut(crosses), FadeOut(q), self.punch([0, SURFACE + 0.6, 0], 6.5, run_time=0.4), run_time=0.4)
+            for st in stakes:
+                self.sfx("hammer", delay=0.25)
+                self.play(A.drop_in(st, 0.8), bob.work(run_time=b.share(0.08)), run_time=b.share(0.08))
+            tag = Plate("Верёвка и колышки", size=30, color=P.ACCENT).move_to([0, SURFACE + 1.9, 0])
+            self.sfx("ding", delay=0.3)
+            self.play(Create(rope), A.pop_in(tag), ann.gesture("point", b.rest(0.6)), run_time=b.rest(0.6))
 
 
 class S02Layout(StudioScene):
-    """Разметка, вид сверху: обноска, шнуры, проверка диагоналей."""
+    """Разметка, вид сверху: обноска, шнуры, проверка диагоналей, к чему ведёт ошибка."""
     BG = P.GRASS
 
     def construct(self):
@@ -208,44 +281,93 @@ class S02Layout(StudioScene):
             (0.8, "round", [-5.8, 2.4, 0]), (0.6, "pine", [-6.3, 0.6, 0]), (0.7, "round", [5.9, -2.2, 0]),
             (0.9, "pine", [6.2, 2.0, 0]), (0.5, "round", [-5.5, -2.6, 0])]])
         self.add(grass, trees)
+        self.camera.frame.set(width=11).move_to(ORIGIN)
+        self.drift(0.01)
         bb = BatterBoards(W, H, offset=0.9, arm=1.1)
+        corners = [np.array([sx * W / 2, sy * H / 2, 0]) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         with self.beat("frame") as b:
-            title = Plate("Разметка", size=34).to_corner(UL, buff=0.4)
-            self.play(FadeIn(title, shift=RIGHT * 0.2), run_time=b.share(0.12))
-            self.play(LaggedStart(*[A.pop_in(p, run_time=0.3) for p in bb.posts], lag_ratio=0.08), run_time=b.share(0.35))
-            self.play(LaggedStart(*[Create(bd) for bd in bb.boards], lag_ratio=0.08), run_time=b.share(0.3))
+            title = Plate("Шаг 1. Разметка", size=34)
+            title.move_to(self.camera.frame.get_corner(UL) + RIGHT * 2.6 + DOWN * 0.8)
+            title.set_z_index(50)
+            self.pin(title)
+            self.sfx("whoosh", gain_db=-3)
+            n = len(bb.posts)
+            for k in range(0, n, 3):
+                self.sfx("hammer", delay=b.share(0.35) * k / n, gain_db=-3)
+            self.play(FadeIn(title, shift=RIGHT * 0.3), self.cam_to(ORIGIN, 12.5, run_time=b.share(0.35)),
+                      LaggedStart(*[A.pop_in(p, run_time=0.3) for p in bb.posts], lag_ratio=0.08), run_time=b.share(0.35))
+            self.sfx("saw", gain_db=-6, dur=b.share(0.25))
+            self.play(LaggedStart(*[Create(bd) for bd in bb.boards], lag_ratio=0.08), run_time=b.share(0.25))
+            # крупно: один угол обноски
+            self.play(self.punch(bb.boards[0].get_end(), 6.0), run_time=0.4)
             lbl = Callout("Обноска", bb.boards[0].get_end(), direction=DOWN + LEFT, length=0.8)
+            self.sfx("pop")
             self.play(lbl.appear(run_time=b.rest(0.6)))
         with self.beat("strings") as b:
             strings = bb.strings()
-            self.play(FadeOut(lbl), LaggedStart(*[Create(s) for s in strings], lag_ratio=0.25), run_time=b.share(0.5))
-            corners = [np.array([sx * W / 2, sy * H / 2, 0]) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            self.play(FadeOut(lbl), self.cam_to(ORIGIN, 15, run_time=0.5), run_time=0.5)
+            for k in range(len(strings)):
+                self.sfx("click", delay=b.share(0.4) * k / len(strings))
+            self.play(LaggedStart(*[Create(st) for st in strings], lag_ratio=0.25), run_time=b.share(0.4))
             dots = VGroup(*[Dot(p, radius=0.1, color=P.ACCENT) for p in corners])
             outline = Polygon(*corners, stroke_color=P.ACCENT, stroke_width=3, fill_color=P.PAPER, fill_opacity=0.12)
-            self.play(LaggedStart(*[GrowFromCenter(dt) for dt in dots], lag_ratio=0.2), run_time=b.share(0.25))
-            self.play(Create(outline), run_time=b.rest(0.4))
+            self.play(self.punch(corners[2], 4.0), run_time=0.35)
+            ring = Circle(radius=0.35, stroke_color=P.ACCENT, stroke_width=5).move_to(corners[2])
+            tag = Plate("здесь угол дома", size=16).next_to(ring, DOWN, buff=0.1)
+            self.sfx("pop")
+            self.play(GrowFromCenter(dots[2]), Create(ring), FadeIn(tag), run_time=b.share(0.15))
+            self.play(self.cam_to(ORIGIN, 15, run_time=0.5), FadeOut(ring), FadeOut(tag), run_time=0.5)
+            self.sfx("pop", gain_db=-3)
+            self.play(LaggedStart(*[GrowFromCenter(dots[i]) for i in (0, 1, 3)], lag_ratio=0.2), Create(outline), run_time=b.rest(0.4))
         with self.beat("diagonals") as b:
             d1 = Line(corners[0], corners[2], stroke_color=P.ACCENT, stroke_width=5)
             d2 = Line(corners[1], corners[3], stroke_color=P.COLD, stroke_width=5)
-            q = Plate("Угол прямой?", size=30).next_to(outline, UP, buff=0.9)
-            self.play(FadeIn(q), run_time=b.share(0.15))
-            self.play(Create(d1), run_time=b.share(0.15))
+            q = Plate("Угол прямой?", size=30).next_to(outline, DOWN, buff=0.6)
+            self.sfx("pop")
+            self.play(A.pop_in(q), run_time=b.share(0.12))
+            self.sfx("click")
+            self.play(Create(d1), run_time=b.share(0.12))
             t1 = Plate("12,8 м", size=26, color=P.ACCENT).move_to(d1.point_from_proportion(0.3) + UP * 0.35 + LEFT * 0.3)
-            self.play(FadeIn(t1), Create(d2), run_time=b.share(0.15))
+            self.play(self.punch(t1, 5.0), A.pop_in(t1), run_time=0.4)
+            self.wait(b.share(0.08))
+            self.play(self.cam_to(ORIGIN, 15, run_time=0.4), run_time=0.4)
+            self.sfx("click")
+            self.play(Create(d2), run_time=b.share(0.12))
             t2 = Plate("12,8 м", size=26, color=P.COLD).move_to(d2.point_from_proportion(0.3) + UP * 0.35 + RIGHT * 0.3)
-            ok = Plate("Диагонали равны = углы прямые", size=30, color=P.INK).next_to(outline, DOWN, buff=0.8)
-            self.play(FadeIn(t2), run_time=b.share(0.12))
-            self.play(FadeOut(q), FadeIn(ok, shift=UP * 0.2), Indicate(outline, color=P.OK), run_time=b.rest(0.6))
+            self.play(self.punch(t2, 5.0), A.pop_in(t2), run_time=0.4)
+            self.wait(b.share(0.06))
+            ok = Plate("Диагонали равны = углы прямые", size=30, color=P.INK).next_to(outline, DOWN, buff=0.6)
+            self.sfx("ding")
+            self.play(FadeOut(q), self.cam_to(ORIGIN, 15, run_time=0.5), FadeIn(ok, shift=UP * 0.2),
+                      outline.animate.set_fill(P.OK, 0.35), run_time=0.5)
+            self.play(outline.animate.set_fill(P.PAPER, 0.12), run_time=b.rest(0.4))
         with self.beat("error") as b:
-            skew = [corners[0], corners[1] + RIGHT * 0.0, corners[2] + RIGHT * 0.45, corners[3] + RIGHT * 0.45]
+            skew = [corners[0], corners[1], corners[2] + RIGHT * 0.45, corners[3] + RIGHT * 0.45]
             bad = Polygon(*skew, stroke_color=P.BAD, stroke_width=4)
             bd1, bd2 = Line(skew[0], skew[2], stroke_color=P.BAD, stroke_width=4), Line(skew[1], skew[3], stroke_color=P.BAD, stroke_width=4)
             l1 = Plate("13,1 м", size=24, color=P.BAD).move_to(t1)
             l2 = Plate("12,5 м", size=24, color=P.BAD).move_to(t2)
+            self.sfx("buzz")
             self.play(Transform(outline, bad), Transform(d1, bd1), Transform(d2, bd2), Transform(t1, l1), Transform(t2, l2),
-                      FadeOut(ok), *[dt.animate.move_to(p) for dt, p in zip(dots, skew)], run_time=b.share(0.3))
-            warn = Plate("Кривой угол — кривой дом", size=30, color=P.BAD).next_to(outline, DOWN, buff=0.8)
-            self.play(FadeIn(warn, shift=UP * 0.2), Wiggle(outline), run_time=b.rest(0.6))
+                      FadeOut(ok), *[dt.animate.move_to(p) for dt, p in zip(dots, skew)], run_time=b.share(0.2))
+            # к чему это приводит: кривая коробка, крыша не садится
+            panel = RoundedRectangle(width=5.2, height=4.2, corner_radius=0.2, fill_color=P.SKY_BOTTOM, fill_opacity=1,
+                                     stroke_color=P.INK, stroke_width=S.OUTLINE).move_to([0, 0, 0])
+            gnd = Rectangle(width=5.2, height=0.5, fill_color=P.GRASS, fill_opacity=1, stroke_width=0).move_to([0, -1.85, 0])
+            box = Polygon([-1.4, -1.6, 0], [1.4, -1.6, 0], [1.75, 0.6, 0], [-1.05, 0.6, 0], fill_color=P.PLASTER, fill_opacity=1,
+                          stroke_color=P.INK, stroke_width=S.OUTLINE)
+            roof = Polygon([-1.9, 0.6, 0], [1.9, 0.6, 0], [0, 1.7, 0], fill_color=P.ROOF, fill_opacity=1, stroke_color=P.INK,
+                           stroke_width=S.OUTLINE).shift(UP * 0.9 + LEFT * 0.3)
+            ins = VGroup(panel, gnd, box)
+            self.sfx("whoosh")
+            self.play(FadeIn(ins, scale=0.8), run_time=0.4)
+            self.play(FadeIn(roof, shift=DOWN * 0.4), run_time=b.share(0.12))
+            self.sfx("crack", delay=b.share(0.15) * 0.6)
+            self.play(roof.animate.shift(DOWN * 0.95 + LEFT * 0.05).rotate(-0.16), run_time=b.share(0.15), rate_func=rate_functions.ease_in_quad)
+            gap = Plate("не сходится!", size=24, color=P.BAD).move_to([1.6, 1.55, 0])
+            self.play(A.pop_in(gap), Wiggle(roof), run_time=b.share(0.15))
+            warn = Plate("Кривой угол — кривой дом", size=30, color=P.BAD).move_to([0, -2.6, 0])
+            self.play(FadeIn(warn, shift=UP * 0.2), run_time=b.rest(0.6))
 
 
 class S03Prepare(StudioScene):

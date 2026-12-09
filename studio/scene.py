@@ -16,7 +16,8 @@ import json
 import os
 from contextlib import contextmanager
 
-from manim import MovingCameraScene, config, rate_functions
+import numpy as np
+from manim import MovingCameraScene, config, rate_functions, Rectangle, FadeOut, WHITE
 
 from .style import P
 
@@ -59,6 +60,8 @@ class StudioScene(MovingCameraScene):
         self.spec = json.load(open(spec_path, encoding="utf-8")) if spec_path else {"beats": []}
         self._beats = {b["id"]: b for b in self.spec.get("beats", [])}
         self._timing = []
+        self._sfx = []
+        self._drift = None
         self.is_portrait = config.pixel_height > config.pixel_width
 
     @contextmanager
@@ -73,7 +76,64 @@ class StudioScene(MovingCameraScene):
         self._timing.append({"id": b.id, "start": round(b.start, 3), "end": round(self.renderer.time, 3),
                              "speech": round(b.speech, 3), "audio": b.audio, "text": b.text})
 
+    # --- звук ---
+    def sfx(self, name, delay=0.0, gain_db=0.0, dur=None):
+        """Поставить звуковой эффект (см. studio/sfx.py) в текущий момент сцены (+delay сек).
+        dur — обрезать длинный звук (мотор, заливка) с плавным затуханием."""
+        self._sfx.append({"name": name, "t": round(self.renderer.time + delay, 3),
+                          "gain_db": gain_db, "dur": dur})
+
     # --- камера ---
+    def drift(self, zoom=0.012, pan=(0.0, 0.0)):
+        """Постоянное медленное движение камеры (эффект «живого» кадра):
+        каждую секунду кадр сужается на zoom (доля) и смещается на pan.
+        Во время cam_to/cut дрейф сам приостанавливается и продолжается от нового кадра.
+        drift(0) — остановить."""
+        frame = self.camera.frame
+        if frame not in self.mobjects:
+            self.add(frame)          # иначе обновления кадра не вызываются
+        if self._drift:
+            frame.remove_updater(self._drift)
+            self._drift = None
+        if not zoom and not any(pan):
+            return
+        pan = np.array([pan[0], pan[1], 0.0])
+
+        def upd(m, dt):
+            m.scale(1 - zoom * dt)
+            m.shift(pan * dt)
+        self._drift = upd
+        frame.add_updater(upd)
+
+    def cut(self, target, width=None, sound="whoosh", flash=False):
+        """Монтажная склейка: мгновенная смена плана (без переезда), со звуком."""
+        frame = self.camera.frame
+        frame.move_to(target.get_center() if hasattr(target, "get_center") else target)
+        if width:
+            frame.set(width=width)
+        if sound:
+            self.sfx(sound, delay=-0.18)
+        if flash:
+            r = Rectangle(width=frame.width * 1.1, height=frame.height * 1.1, stroke_width=0,
+                          fill_color=WHITE, fill_opacity=0.55).move_to(frame).set_z_index(999)
+            self.add(r)
+            self.play(FadeOut(r), run_time=0.25)
+
+    def pin(self, mob):
+        """Закрепить объект в кадре (как титр): он следует за камерой и не меняет видимый размер."""
+        f = self.camera.frame
+        w0 = f.width
+        off = (mob.get_center() - f.get_center()) / w0
+        h0 = mob.height / w0
+        mob.add_updater(lambda m: m.set(height=h0 * f.width).move_to(f.get_center() + off * f.width))
+        return mob
+
+    def punch(self, target, width, run_time=0.35, sound="whoosh"):
+        """Резкий динамичный наезд к детали (быстрый старт, мягкая остановка)."""
+        if sound:
+            self.sfx(sound, delay=-0.1)
+        return self.cam_to(target, width, run_time=run_time, rate_func=rate_functions.ease_out_expo)
+
     def cam_to(self, target, width=None, run_time=1.5, rate_func=rate_functions.ease_in_out_cubic):
         """Плавный переезд/зум камеры к точке или объекту. width — ширина кадра в единицах сцены."""
         anim = self.camera.frame.animate(run_time=run_time, rate_func=rate_func).move_to(target)
@@ -87,4 +147,4 @@ class StudioScene(MovingCameraScene):
         if out:
             with open(out, "w", encoding="utf-8") as fh:
                 json.dump({"scene": self.spec.get("id"), "duration": round(self.renderer.time, 3),
-                           "beats": self._timing}, fh, ensure_ascii=False, indent=2)
+                           "beats": self._timing, "sfx": self._sfx}, fh, ensure_ascii=False, indent=2)
