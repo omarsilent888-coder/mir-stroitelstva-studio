@@ -57,6 +57,9 @@ class Episode:
                 b["audio_abs"] = str(p)
                 b["audio_duration"] = audio_duration(p)
                 b["audio_hash"] = file_hash(p)
+                words = p.with_suffix(".words.json")
+                if words.exists():   # время каждого слова (от синтеза речи или ручной разметки)
+                    b["words"] = json.loads(words.read_text(encoding="utf-8"))
         return s
 
     def _auto_audio(self, beat):

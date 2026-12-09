@@ -9,7 +9,7 @@
     self.play(bob.work(run_time=3))        # копает / кладёт / забивает — по инструменту
 """
 import numpy as np
-from manim import (VGroup, Circle, RoundedRectangle, Line, Polygon, Rectangle, Arc, Dot,
+from manim import (VGroup, Ellipse, Circle, RoundedRectangle, Line, Polygon, Rectangle, Arc, Dot,
                    UP, DOWN, LEFT, RIGHT, ORIGIN, PI, UpdateFromAlphaFunc, rate_functions)
 
 from ..style import P, S, c
@@ -92,7 +92,8 @@ class Person(VGroup):
             ).move_to([0.01, 1.565, 0])
             self.head.add(self.hat)
         self.marker = Dot(ORIGIN, radius=0.001, fill_opacity=0, stroke_width=0)   # точка ступней
-        self.add(*parts, self.marker)
+        self.shadow = Ellipse(width=0.7, height=0.11, fill_color=P.INK, fill_opacity=0.18, stroke_width=0)
+        self.add(self.shadow, *parts, self.marker)
         self._rest = self.copy()
         self.facing = facing
         self.pose_state = dict(la=0.0, ra=0.0, ll=0.0, rl=0.0, head=0.0, lift=0.0, lean=0.0)
@@ -108,7 +109,7 @@ class Person(VGroup):
         st = dict(self.pose_state); st.update(pose)
         anchor = self.anchor.copy()
         fresh = self._rest.copy()
-        legs, arm_l, body, arm_r, head = fresh.submobjects[:5]
+        legs, arm_l, body, arm_r, head = fresh.submobjects[1:6]
         legs[0].rotate(st["ll"], about_point=HIP_L)
         legs[1].rotate(st["rl"], about_point=HIP_R)
         arm_l.rotate(st["la"], about_point=SHOULDER_L)

@@ -1,19 +1,38 @@
 """Автоозвучка текста диктора бесплатным синтезом речи (Microsoft Edge TTS).
 
-    python -m studio voice episodes/ep001_dom [--scene s01 s02] [--voice ru-RU-DmitryNeural] [--rate +18%] [--pitch -2Hz]
+    python -m studio voice episodes/ep001_dom [--scene s01 s02] [--voice ru-RU-DmitryNeural] [--rate +18%] [--pitch -2Hz] [--force]
 
-Для каждой фразы создаётся audio/<номер>.mp3 — сцена подхватит его автоматически.
-Уже записанные файлы не трогаются (замените или удалите файл, чтобы перезаписать; --force — перезаписать все).
-Свою запись можно положить на место любого файла: студия просто возьмёт её.
+Как улучшается подача по сравнению с «прочитать весь абзац разом»:
+  * каждое предложение синтезируется отдельно — интонация не «съезжает» к концу
+    длинной фразы, вопрос звучит как вопрос;
+  * между предложениями ставятся свои паузы (после вопроса и восклицания — длиннее);
+  * голос обрабатывается: срез гула, лёгкий подъём разборчивости 2–5 кГц,
+    мягкая компрессия — речь звучит чётче и ровнее по громкости;
+  * сохраняется время каждого слова (audio/<номер>.words.json) — по нему сцены
+    привязывают события в кадре к нужному слову диктора.
+
+Уже записанные файлы не трогаются (--force — перезаписать). Свою запись можно положить
+на место любого файла: студия возьмёт её (без .words.json синхронизация пойдёт по оценке).
 """
 import asyncio
+import json
 import os
+import re
+import subprocess
 import time
 from pathlib import Path
+
+import numpy as np
 
 DEFAULT_VOICE = "ru-RU-DmitryNeural"
 DEFAULT_RATE = "+18%"
 DEFAULT_PITCH = "-2Hz"
+SR = 48000
+PAUSE = {".": 0.30, "!": 0.34, "?": 0.40, "…": 0.45, ":": 0.22, ";": 0.22}
+VOICE_FX = ("highpass=f=75,"
+            "equalizer=f=250:t=q:w=1.2:g=-2,"        # убрать «бубнение»
+            "equalizer=f=3200:t=q:w=1.0:g=3,"        # разборчивость согласных
+            "acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2")
 
 
 def _ssl_env():
@@ -22,18 +41,85 @@ def _ssl_env():
         os.environ["SSL_CERT_FILE"] = str(ca)
 
 
-async def _synth(text, out, voice, rate, pitch):
+def split_sentences(text):
+    """Делит текст на предложения, сохраняя знак в конце."""
+    parts = re.findall(r"[^.!?…]+(?:[.!?…]+|$)", text.strip())
+    return [p.strip() for p in parts if p.strip()]
+
+
+async def _synth(text, voice, rate, pitch):
     import edge_tts
     proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
-    com = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, proxy=proxy)
-    await com.save(str(out))
+    com = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, proxy=proxy, boundary="WordBoundary")
+    audio, words = bytearray(), []
+    async for ch in com.stream():
+        if ch["type"] == "audio":
+            audio += ch["data"]
+        elif ch["type"] == "WordBoundary":
+            words.append({"w": ch["text"], "t": ch["offset"] / 1e7, "d": ch["duration"] / 1e7})
+    return bytes(audio), words
 
 
-def voice_episode(ep, scenes=None, voice=DEFAULT_VOICE, rate=DEFAULT_RATE, pitch=DEFAULT_PITCH, force=False,
-                  retries=6, log=print):
+def _decode(mp3_bytes):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar", str(SR), "pipe:1"],
+                       input=mp3_bytes, capture_output=True, check=True)
+    return np.frombuffer(r.stdout, dtype=np.float32)
+
+
+def _edges(x, thr=0.01, win=480):
+    """Индексы начала и конца речи (по огибающей)."""
+    n = len(x) // win
+    if n == 0:
+        return 0, len(x)
+    env = np.abs(x[:n * win]).reshape(n, win).max(axis=1)
+    on = np.where(env > thr)[0]
+    if len(on) == 0:
+        return 0, len(x)
+    return max(0, on[0] * win - win), min(len(x), (on[-1] + 2) * win)
+
+
+def synth_beat(text, voice, rate, pitch, retries=6, log=print):
+    """Синтез фразы по предложениям. Возвращает (сигнал float32, слова с временем)."""
+    lead = 0.06
+    chunks, words, t = [np.zeros(int(SR * lead), dtype=np.float32)], [], lead
+    for sent in split_sentences(text):
+        for attempt in range(retries):
+            try:
+                mp3, ws = asyncio.run(_synth(sent, voice, rate, pitch))
+                if len(mp3) > 1000:
+                    break
+            except Exception as e:   # сервис иногда сбрасывает запрос — повторяем
+                log(f"  повтор: {type(e).__name__}")
+            time.sleep(6 + attempt * 2)
+        else:
+            raise RuntimeError(f"Не удалось озвучить: {sent}")
+        x = _decode(mp3)
+        a, b = _edges(x)
+        seg = x[a:b]
+        for w in ws:
+            words.append({"w": w["w"], "t": round(max(0.0, float(t + w["t"] - a / SR)), 3), "d": round(float(w["d"]), 3)})
+        chunks.append(seg)
+        t += len(seg) / SR
+        pause = PAUSE.get(sent[-1], 0.25)
+        chunks.append(np.zeros(int(SR * pause), dtype=np.float32))
+        t += pause
+    return np.concatenate(chunks), words
+
+
+def _write_mp3(x, out):
+    tmp = out.with_suffix(".part.mp3")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "pipe:0",
+                    "-af", VOICE_FX, "-c:a", "libmp3lame", "-b:a", "192k", str(tmp)],
+                   input=x.astype(np.float32).tobytes(), check=True)
+    tmp.replace(out)   # файл появляется только целиком
+
+
+def voice_episode(ep, scenes=None, voice=DEFAULT_VOICE, rate=DEFAULT_RATE, pitch=DEFAULT_PITCH, force=False, log=print):
     _ssl_env()
     adir = ep.dir / "audio"
     adir.mkdir(exist_ok=True)
+    for p in adir.glob("*.part.mp3"):
+        p.unlink()
     done = 0
     for sc in ep.scenes:
         if scenes and sc["id"] not in scenes:
@@ -42,18 +128,11 @@ def voice_episode(ep, scenes=None, voice=DEFAULT_VOICE, rate=DEFAULT_RATE, pitch
             out = adir / f"{b['n']}.mp3"
             if out.exists() and not force:
                 continue
-            for attempt in range(retries):
-                try:
-                    tmp = out.with_suffix(".part.mp3")
-                    asyncio.run(_synth(b["text"], tmp, voice, rate, pitch))
-                    if tmp.stat().st_size > 1000:
-                        tmp.replace(out)   # файл появляется только целиком
-                        break
-                except Exception as e:  # сервис иногда сбрасывает запрос — повторяем
-                    log(f"  повтор {b['n']}: {type(e).__name__}")
-                time.sleep(8 + attempt * 2)
-            else:
-                raise RuntimeError(f"Не удалось озвучить фразу {b['n']}")
+            say = b.get("say") or b["text"]          # say — вариант текста только для синтеза (ударения, паузы)
+            x, words = synth_beat(say, voice, rate, pitch, log=log)
+            _write_mp3(x, out)
+            out.with_suffix(".words.json").write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
             done += 1
-            log(f"[голос] {b['n']} готово")
+            log(f"[голос] {b['n']} готово ({len(x) / SR:.1f} с, слов {len(words)})", flush=True) if log is print else \
+                log(f"[голос] {b['n']} готово ({len(x) / SR:.1f} с, слов {len(words)})")
     log(f"[голос] озвучено фраз: {done}")

@@ -35,6 +35,35 @@ class Beat:
         self.speech = self.voice or est
         self.duration = max(float(data.get("min_duration", 0)), self.speech + float(data.get("pad", BEAT_PAD)))
         self.start = scene.renderer.time
+        self.words = data.get("words") or self._estimate_words()
+
+    def _estimate_words(self):
+        """Без разметки — время слова оценивается по его положению в тексте."""
+        import re
+        out, total = [], max(1, len(self.text))
+        for m in re.finditer(r"[\w«»\-]+", self.text):
+            out.append({"w": m.group().strip("«»"), "t": self.speech * m.start() / total, "d": 0.3})
+        return out
+
+    def cue(self, word, nth=1, end=False):
+        """Секунда от начала бита, когда диктор произносит слово (по началу слова, без учёта регистра;
+        достаточно начала слова: cue("кирпич") найдёт «кирпича»). nth — какое по счёту вхождение.
+        end=True — момент окончания слова."""
+        w0 = word.lower().replace("ё", "е")
+        k = 0
+        for w in self.words:
+            token = w["w"].lower().replace("ё", "е").strip("«»\"'.,!?:;—")
+            if token.startswith(w0) or any(part.startswith(w0) for part in token.split("-")[1:]):
+                k += 1
+                if k == nth:
+                    return w["t"] + (w.get("d", 0.3) if end else 0)
+        raise KeyError(f"Слово «{word}» (#{nth}) не найдено в бите {self.id}: {self.text}")
+
+    def until(self, word, nth=1, end=False, lead=0.0, minimum=None):
+        """Сколько секунд осталось до слова (для run_time анимации, которая должна закончиться на слове).
+        lead — закончить чуть раньше слова (сек)."""
+        m = (1 / config.frame_rate) if minimum is None else minimum
+        return max(m, self.cue(word, nth, end) - lead - self.elapsed())
 
     def elapsed(self):
         return self.scene.renderer.time - self.start
@@ -69,12 +98,19 @@ class StudioScene(MovingCameraScene):
         data = dict(self._beats.get(beat_id, {"id": beat_id}))
         data.update(override)
         b = Beat(self, data)
+        self._cur_beat = b
         yield b
         left = b.duration - b.elapsed()
         if left > 1 / config.frame_rate:
             self.wait(left)
         self._timing.append({"id": b.id, "start": round(b.start, 3), "end": round(self.renderer.time, 3),
                              "speech": round(b.speech, 3), "audio": b.audio, "text": b.text})
+
+    def at(self, word, nth=1, end=False, lead=0.0):
+        """Подождать (если нужно) до слова диктора в текущем бите: дальше анимация стартует ровно на нём."""
+        t = self._cur_beat.until(word, nth, end, lead, minimum=0)
+        if t > 1 / config.frame_rate:
+            self.wait(t)
 
     # --- звук ---
     def sfx(self, name, delay=0.0, gain_db=0.0, dur=None):
