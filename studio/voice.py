@@ -90,7 +90,7 @@ def _local_rate(x, ws, rate, pitch):
     return y, [{"w": w["w"], "t": w["t"] / k, "d": w["d"] / k} for w in ws]
 
 
-def synth_beat(text, voice, rate, pitch, retries=14, log=print):
+def synth_beat(text, voice, rate, pitch, retries=40, log=print):
     """Синтез фразы по предложениям. Возвращает (сигнал float32, слова с временем)."""
     lead = 0.06
     chunks, words, t = [np.zeros(int(SR * lead), dtype=np.float32)], [], lead
@@ -108,7 +108,7 @@ def synth_beat(text, voice, rate, pitch, retries=14, log=print):
                     break
             except Exception as e:   # сервис иногда сбрасывает запрос — повторяем
                 log(f"  повтор: {type(e).__name__}")
-            time.sleep(min(60, 6 + attempt * 4))
+            time.sleep(min(15, 2 + attempt))
         else:
             raise RuntimeError(f"Не удалось озвучить: {sent}")
         x = _decode(mp3)

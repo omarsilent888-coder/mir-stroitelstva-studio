@@ -204,7 +204,7 @@ class S03Shrink(StudioScene):
                          shrink_net(ORIGIN, 2.0, 0.8, seed=7).scale(0.9)).move_to([1.8, -1.8, 0])
             self.play(FadeIn(mud, shift=UP * 0.3), run_time=0.5)
             self.at("угрожает", lead=0.3)
-            ok = wplate("не опасно — косметика", 26, P.OK).move_to([1.8, 2.9, 0])
+            ok = wplate("не опасно — косметика", 26, P.OK).move_to([1.8, 2.4, 0])
             self.play(A.pop_in(ok), run_time=0.4)
             self.play(Wait(), run_time=b.rest(0.2))
 
