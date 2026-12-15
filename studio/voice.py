@@ -78,14 +78,32 @@ def _edges(x, thr=0.01, win=480):
     return max(0, on[0] * win - win), min(len(x), (on[-1] + 2) * win)
 
 
+def _local_rate(x, ws, rate, pitch):
+    """Темп и высота голоса своими силами: rate «+18%» -> ускорение 1.18, pitch «-2Hz» -> ~-2% по высоте."""
+    k = 1 + float(str(rate).strip("%") or 0) / 100
+    hz = float(str(pitch).replace("Hz", "") or 0)
+    p = 1 + hz / 110.0                       # средняя высота мужского голоса ≈ 110 Гц
+    af = f"asetrate={int(SR * p)},aresample={SR},atempo={k / p ** 2:.4f}"   # asetrate+aresample здесь замедляют в p² раз (проверено)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "pipe:0", "-af", af,
+                        "-f", "f32le", "-ac", "1", "-ar", str(SR), "pipe:1"], input=x.astype(np.float32).tobytes(), capture_output=True, check=True)
+    y = np.frombuffer(r.stdout, dtype=np.float32)
+    return y, [{"w": w["w"], "t": w["t"] / k, "d": w["d"] / k} for w in ws]
+
+
 def synth_beat(text, voice, rate, pitch, retries=14, log=print):
     """Синтез фразы по предложениям. Возвращает (сигнал float32, слова с временем)."""
     lead = 0.06
     chunks, words, t = [np.zeros(int(SR * lead), dtype=np.float32)], [], lead
     for sent in split_sentences(text):
         for attempt in range(retries):
+            # сервис часто сбрасывает запросы с rate/pitch, а без них отвечает охотнее:
+            # каждую вторую попытку просим обычный темп и ускоряем сами (ffmpeg), результат тот же
+            plain = attempt % 2 == 1 and (rate not in ("+0%", None) or pitch not in ("+0Hz", None))
             try:
-                mp3, ws = asyncio.run(asyncio.wait_for(_synth(sent, voice, rate, pitch), 40))   # сервис иногда «зависает»
+                if plain:
+                    mp3, ws = asyncio.run(asyncio.wait_for(_synth(sent, voice, "+0%", "+0Hz"), 40))
+                else:
+                    mp3, ws = asyncio.run(asyncio.wait_for(_synth(sent, voice, rate, pitch), 40))   # сервис иногда «зависает»
                 if len(mp3) > 1000:
                     break
             except Exception as e:   # сервис иногда сбрасывает запрос — повторяем
@@ -94,6 +112,8 @@ def synth_beat(text, voice, rate, pitch, retries=14, log=print):
         else:
             raise RuntimeError(f"Не удалось озвучить: {sent}")
         x = _decode(mp3)
+        if plain:
+            x, ws = _local_rate(x, ws, rate, pitch)
         a, b = _edges(x)
         seg = x[a:b]
         for w in ws:

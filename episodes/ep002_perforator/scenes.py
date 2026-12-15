@@ -81,7 +81,7 @@ class S01Hook(StudioScene):
                       UpdateFromAlphaFunc(drill.bit, lambda m, a: heat_glow(m, a)), run_time=dt_, rate_func=linear)
             drill.remove_updater(jitter)
             drill.bit.remove_updater(spin)
-            self.play(self.punch([wl, hy, 0], 3.2), run_time=0.35)
+            self.play(self.punch([wl - 0.3, hy, 0], 4.2), run_time=0.35)
             tag = wplate("2 мм за минуту", 22, P.BAD).move_to([wl - 0.9, hy + 0.55, 0])
             self.play(A.pop_in(tag), run_time=0.3)
             self.at("раскалилось", lead=0.1)
@@ -309,8 +309,8 @@ class S04Impact(StudioScene):
             self.sfx("whoosh")
             self.play(A.pop_in(tt), FadeIn(fixed, shift=UP * 0.3), FadeIn(moving, shift=DOWN * 0.3), FadeIn(chuck_bar), FadeIn(bit), run_time=0.6)
             self.at("диска", lead=0.2)
-            l1 = wplate("крутится с патроном", 20).next_to(moving, RIGHT, buff=0.2).shift(UP * 0.2)
-            l2 = wplate("неподвижный", 20).next_to(fixed, RIGHT, buff=0.2)
+            l1 = wplate("крутится с патроном", 20).next_to(moving, UP, buff=0.15).shift(RIGHT * 2.6)
+            l2 = wplate("неподвижный", 20).next_to(fixed, DOWN, buff=0.15).shift(RIGHT * 2.0)
             self.play(FadeIn(l1), FadeIn(l2), run_time=0.4)
             self.at("прижимают", lead=0.2)
             state = {"x": 0.0}
@@ -443,8 +443,8 @@ class S05Hammer(StudioScene):
                 m.clear_updaters()
             self.at("Ударов", lead=0.2)
             panel = RoundedRectangle(width=9, height=4.2, corner_radius=0.2, fill_color=c("#0F2338"), fill_opacity=0.97,
-                                     stroke_color=c("#6FA8DC"), stroke_width=3).move_to([1.4, 0.3, 0])
-            cnt = wplate("≈ 4 000–5 000 ударов в минуту", 26).move_to([1.4, 1.8, 0])
+                                     stroke_color=c("#6FA8DC"), stroke_width=3).move_to([1.4, 0.3, 0]).set_z_index(40)
+            cnt = wplate("≈ 4 000–5 000 ударов в минуту", 26).move_to([1.4, 1.8, 0]).set_z_index(41)
             self.sfx("whoosh")
             self.play(FadeIn(panel), A.pop_in(cnt), run_time=0.5)
             self.at("сильнее", lead=0.9)
@@ -453,6 +453,7 @@ class S05Hammer(StudioScene):
             b2 = Rectangle(width=4.2, height=0.35, fill_color=HAMMER_RED, fill_opacity=1, stroke_width=0).next_to(names[1], RIGHT, buff=0.3)
             b1.next_to(names[0], RIGHT, buff=0.3)
             cap = label("сила одного удара", 20, c("#9FB8D0")).next_to(VGroup(b1, b2), DOWN, buff=0.35)
+            VGroup(names, b1, b2, cap).set_z_index(41)
             self.play(FadeIn(names), FadeIn(cap), GrowFromEdge(b1, LEFT), run_time=0.4)
             self.sfx("rise", gain_db=-8)
             self.play(GrowFromEdge(b2, LEFT), run_time=0.7)
@@ -648,7 +649,7 @@ class S09Tips(StudioScene):
         hero.shift(RIGHT * (wl + 0.2 - tool.bit.tip_point()[0]))
         tool.update()
         with self.beat("press") as b:
-            tag = wplate("Совет от Серёги", 30, P.ACCENT).move_to([1.8, 3.2, 0])
+            tag = wplate("Совет от Серёги", 30, P.ACCENT).move_to([1.8, 2.8, 0])
             self.sfx("pop")
             self.play(A.pop_in(tag), run_time=0.4)
             self.at("наваливайтесь", lead=0.2)
@@ -687,8 +688,8 @@ class S10Outro(StudioScene):
         self.drift(0.006)
         hero = host(self, 0.0, 2.6, floor=-3.0)
         self.cue_table = {"sum": [("секрет", "explain", None), ("режет", "point", None), ("бьёт", "point", None), ("Подписывайтесь", "wave", "ding", 1.6)]}
-        d1 = Drill("drill").scale(1.4).move_to([-3.8, 1.2, 0])
-        d2 = Drill("hammer").scale(1.4).move_to([3.6, 1.2, 0])
+        d1 = Drill("drill").scale(1.3).move_to([-3.0, 1.2, 0])
+        d2 = Drill("hammer").scale(1.3).move_to([3.0, 1.2, 0])
         with self.beat("sum") as b:
             self.at("дрель", lead=0.2)
             t1 = wplate("Дрель режет", 32, c("#2A9D8F")).next_to(d1, UP, buff=0.3)

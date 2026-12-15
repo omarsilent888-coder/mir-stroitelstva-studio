@@ -92,7 +92,7 @@ class S01Hook(StudioScene):
             self.sfx("buzz", gain_db=-6)
             self.play(A.pop_in(q2), fx.shake(self, 0.04, 0.3), run_time=0.5)
             self.at("разберёмся", lead=0.3)
-            title = wplate("Трещины в стенах: какие опасны?", 34).move_to([1.4, 3.6, 0]).set_z_index(60)
+            title = wplate("Трещины в стенах: какие опасны?", 32).move_to([1.4, 2.9, 0]).set_z_index(60)
             self.sfx("rise", gain_db=-8)
             self.play(FadeOut(q1), FadeOut(q2), A.pop_in(title), run_time=0.6)
             self.sfx("ding", delay=0.1)
@@ -198,7 +198,7 @@ class S03Shrink(StudioScene):
             net = shrink_net(patch.get_center(), 4.6, 2.8)
             self.at("сеточка", lead=0.3)
             self.sfx("crack", gain_db=-6)
-            self.play(FadeOut(arrows), LaggedStart(*[Create(l) for l in net], lag_ratio=0.02), self.punch(patch, 7.5), run_time=0.9)
+            self.play(FadeOut(arrows), FadeOut(t), LaggedStart(*[Create(l) for l in net], lag_ratio=0.02), self.punch(patch, 7.5), run_time=0.9)
             self.at("луже", lead=0.4)
             mud = VGroup(Ellipse(width=2.4, height=1.0, fill_color=c("#A98B6A"), fill_opacity=1, stroke_width=0),
                          shrink_net(ORIGIN, 2.0, 0.8, seed=7).scale(0.9)).move_to([1.8, -1.8, 0])
@@ -292,7 +292,7 @@ class S05Settle(StudioScene):
             corner = wr.get_corner(UL)
             cr = crack_path(corner, corner + np.array([-1.0, 1.1, 0]), seed=9, jag=0.08, n=8)
             cr2 = crack_path(wr.get_corner(DR), wr.get_corner(DR) + np.array([0.6, -0.9, 0]), seed=4, jag=0.06, n=6)
-            self.play(Create(cr), Create(cr2), self.punch(corner + np.array([-0.4, 0.4, 0]), 6.0), run_time=0.7)
+            self.play(FadeOut(tt), Create(cr), Create(cr2), self.punch(corner + np.array([-0.4, 0.4, 0]), 6.0), run_time=0.7)
             self.play(Wait(), run_time=b.rest(0.2))
         with self.beat("read") as b:
             self.at("направлению", lead=0.3)
@@ -350,7 +350,10 @@ class S06Heave(StudioScene):
 def gypsum_beacon(center, angle=0.0, date="15.12"):
     strip = RoundedRectangle(width=0.55, height=1.6, corner_radius=0.08, fill_color=c("#FFFFFF"), fill_opacity=1, stroke_color=P.INK_SOFT, stroke_width=2)
     txt = Text(date, font=FONT, font_size=18, color=P.INK, weight="BOLD")
-    return VGroup(strip, txt.move_to(strip)).rotate(angle).move_to(center)
+    g = VGroup(strip, txt.move_to(strip)).rotate(angle).move_to(center)
+    if abs(np.cos(angle)) < 0.5:          # полоска лежит поперёк — подпись держим горизонтально
+        txt.rotate(-angle)
+    return g
 
 
 class S07Beacon(StudioScene):
