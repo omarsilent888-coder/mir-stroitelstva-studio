@@ -35,6 +35,7 @@ class Beat:
         self.speech = self.voice or est
         self.duration = max(float(data.get("min_duration", 0)), self.speech + float(data.get("pad", BEAT_PAD)))
         self.start = scene.renderer.time
+        self._use_words = bool(data.get("words"))
         self.words = data.get("words") or self._estimate_words()
 
     def _estimate_words(self):
@@ -68,9 +69,30 @@ class Beat:
     def elapsed(self):
         return self.scene.renderer.time - self.start
 
+    def _time_at_frac(self, f):
+        """Момент, когда диктор доходит до доли f текста (по времени слов; без разметки — линейно)."""
+        if not self.words or not self.text:
+            return self.duration * f
+        if f >= 1:
+            return self.duration * f
+        import re
+        starts = [m.start() for m in re.finditer(r"[\w«»\-]+", self.text)]
+        n = min(len(starts), len(self.words))
+        if n < 2:
+            return self.duration * f
+        pos = f * len(self.text)
+        xs = np.array(starts[:n] + [len(self.text)], dtype=float)
+        ts = np.array([w["t"] for w in self.words[:n]] + [self.speech], dtype=float)
+        return float(np.interp(pos, xs, ts))
+
     def share(self, frac):
-        """Доля полной длительности бита (в секундах)."""
-        return max(1 / config.frame_rate, self.duration * frac)
+        """Доля бита (в секундах). Доли накапливаются и привязываются к речи: share(0.3) завершится
+        примерно тогда, когда диктор прочтёт следующие 30% текста (паузы между фразами учитываются)."""
+        if not getattr(self, "_use_words", False):
+            return max(1 / config.frame_rate, self.duration * frac)
+        self._cum = getattr(self, "_cum", 0.0) + frac
+        target = self._time_at_frac(min(self._cum, 0.999))
+        return max(1 / config.frame_rate, target - self.elapsed(), self.duration * frac * 0.35)
 
     def rest(self, minimum=0.2):
         """Всё время, оставшееся до конца бита."""
@@ -99,6 +121,12 @@ class StudioScene(MovingCameraScene):
         data.update(override)
         b = Beat(self, data)
         self._cur_beat = b
+        for cue in getattr(self, "cue_table", {}).get(beat_id, []):   # звуки на словах из таблицы
+            if len(cue) > 2 and cue[2]:
+                try:
+                    self._sfx.append({"name": cue[2], "t": round(b.start + b.cue(cue[0]), 3), "gain_db": 0.0, "dur": None})
+                except KeyError:
+                    pass
         yield b
         left = b.duration - b.elapsed()
         if left > 1 / config.frame_rate:

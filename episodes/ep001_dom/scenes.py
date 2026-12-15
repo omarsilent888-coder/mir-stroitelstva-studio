@@ -4,7 +4,7 @@ from manim import *  # noqa: F401,F403
 
 from studio.scene import StudioScene
 from studio.style import P, S, FONT, c
-from studio.objects import (sky, sun, cloud, tree, Ground, House, HouseSpec, Excavator, Bulldozer,
+from studio.objects import (Hero, sky, sun, cloud, tree, Ground, House, HouseSpec, Excavator, Bulldozer,
                             MixerTruck, DrillRig, VibroPlate, Person, soil_pile, soil_column, formwork,
                             rebar_mesh, snow_cap, grass_top, tree_top, BatterBoards, house_top)
 from studio.graphics import Plate, Callout, Dimension, Flow, label
@@ -95,6 +95,16 @@ def live_backdrop(scene, d, birds=True):
     if birds:
         scene.add(fx.birds(3, start=(-8.5, 2.4), velocity=(1.1, 0.06)))
     return far, near
+
+
+def host(scene, x, stage, facing=1, size=1.15):
+    """Ведущий Серёга стоит на земле в точке x (с учётом снятого слоя) и «живёт»: моргает, говорит, жестикулирует."""
+    y = STRIP_Y if (3 <= stage < 14 and abs(x) < STRIP_W / 2) else SURFACE
+    h = Hero(size, "seryoga", facing=facing)
+    h.shift(np.array([x, y, 0]) - h.anchor)
+    scene.add(h)
+    h.alive(scene)
+    return h
 
 
 def add_site(scene, d, skip=()):
@@ -760,8 +770,17 @@ class S05Base(StudioScene):
     def construct(self):
         d = site(4)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "intro": [("подушку", "point", "pop")],
+            "geotextile": [("стелют", "explain", "whoosh"), ("смешиваться", "no", None)],
+            "layers": [("песок", "point", "dump"), ("слоями", "explain", None), ("виброплитой", "point", "vibro"), ("плотно", "thumb", "ding")],
+            "why": [("стараний", "shrug", None), ("трещины", "surprise", "crack")],
+        }
+        self.host = host(self, -3.5, 4, facing=1)
+        self.drift(0.006)
         house = d["house"]
-        self.camera.frame.set(width=5.5).move_to([-0.6, PIT_BOTTOM + 0.6, 0])
+        self.camera.frame.set(width=7).move_to([-0.6, PIT_BOTTOM + 0.7, 0])
         with self.beat("intro") as b:
             t = Plate("Подушка", size=30).move_to([-0.6, PIT_BOTTOM + 1.5, 0])
             self.play(FadeIn(t, shift=DOWN * 0.2), run_time=b.share(0.3))
@@ -793,7 +812,7 @@ class S05Base(StudioScene):
                           Transform(loose, lay), run_time=b.share(0.2), rate_func=linear)
                 plate.clear_updaters()
                 layers_.add(loose)
-                tag = Plate(f"{name}: слой 15–20 см", size=18).move_to([-1.9 + i * 2.5, PIT_BOTTOM + 0.95, 0])
+                tag = Plate(f"{name}: слой 15–20 см", size=18).move_to([-1.6 + i * 2.6, PIT_BOTTOM + 0.95 + i * 0.4, 0])
                 tag.add(Line(tag.get_bottom(), [tag.get_center()[0], lay.get_center()[1], 0], stroke_color=P.INK, stroke_width=2))
                 self.add(tag)
                 layers_.add(tag)
@@ -830,6 +849,16 @@ class S06Foundation(StudioScene):
     def construct(self):
         d = site(5)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "formwork": [("главное", "explain", "whoosh"), ("опалубку", "point", "hammer")],
+            "rebar": [("каркас", "point", "click"), ("железо", "think", None), ("трескается", "surprise", "crack"), ("команда", "thumb", "ding")],
+            "pour": [("бетономешалка", "point", None), ("цельной", "thumb", None)],
+            "cure": [("высыхает", "no", None), ("каменеет", "explain", None), ("четыре", "point", "tick")],
+            "skis": [("проваливается", "think", None), ("лыжах", "point", "whoosh"), ("тонет", "surprise", None), ("грунту", "thumb", "ding")],
+        }
+        self.host = host(self, -3.7, 5, facing=1)
+        self.drift(0.006)
         house = d["house"]
         f = house.foundation
         self.camera.frame.set(width=9).move_to([0, -1.0, 0])
@@ -931,6 +960,14 @@ class S07Walls(StudioScene):
     def construct(self):
         d = site(6)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "material": [("стены", "point", "block"), ("газобетона", "explain", None), ("пузырьков", "point", "pop")],
+            "bond": [("полблока", "explain", "block"), ("швы", "point", None), ("целое", "thumb", "ding")],
+            "lintel": [("пустота", "point", None), ("перемычку", "point", "thud"), ("держит", "thumb", None)],
+        }
+        self.host = host(self, -4.1, 6, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=11).move_to([0, 0.2, 0])
         with self.beat("material") as b:
@@ -969,6 +1006,13 @@ class S08Slab(StudioScene):
     def construct(self):
         d = site(7)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "belt": [("пояс", "point", "pour"), ("связывает", "explain", None)],
+            "slab": [("перекрытие", "point", "thud"), ("потолок", "point_down", None), ("пол", "point", None), ("прогибаться", "no", None)],
+        }
+        self.host = host(self, -3.7, 7, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=9).move_to([0, 0.6, 0])
         with self.beat("belt") as b:
@@ -1001,6 +1045,15 @@ class S09Roof(StudioScene):
     def construct(self):
         d = site(8)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "rafters": [("крышу", "point", "hammer"), ("треугольниками", "explain", None)],
+            "triangle": [("треугольники", "think", None), ("пальцем", "point", "crack"), ("треугольник", "thumb", None), ("тысячи", "explain", None)],
+            "layers": [("плёнка", "point", "whoosh"), ("обрешётка", "point", "hammer"), ("кровля", "point", "thud")],
+            "snow": [("тонны", "surprise", "wind"), ("выдерживать", "thumb", "ding")],
+        }
+        self.host = host(self, -4.2, 8, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=10).move_to([0, 0.9, 0])
         with self.beat("rafters") as b:
@@ -1073,6 +1126,14 @@ class S10Openings(StudioScene):
     def construct(self):
         d = site(9)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "install": [("окна", "point", "pop"), ("дверь", "point", "pop")],
+            "gap": [("интересное", "explain", None), ("щель", "point", "whoosh"), ("пеной", "explain", None)],
+            "careless": [("небрежно", "no", "buzz"), ("холод", "surprise", "wind"), ("монтаж", "thumb", "ding")],
+        }
+        self.host = host(self, -4.2, 9, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=10).move_to([0, 0.8, 0])
         with self.beat("install") as b:
@@ -1117,6 +1178,15 @@ class S11Utilities(StudioScene):
     def construct(self):
         d = site(10)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "intro": [("коробка", "explain", "whoosh"), ("вены", "point", None)],
+            "water": [("воду", "point", "water"), ("уклоном", "explain", None), ("насосов", "thumb", None)],
+            "power": [("кабели", "point", "click"), ("прячут", "explain", None)],
+            "air": [("дышать", "explain", "wind"), ("плесень", "no", "buzz")],
+        }
+        self.host = host(self, 3.7, 10, facing=-1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=12).move_to([0, 0.2, 0])
         y0, y1 = house.wall_y0, house.wall_top
@@ -1181,6 +1251,14 @@ class S12Insulation(StudioScene):
         d["bg"].set_fill(color=[c("#DCE7F0"), c("#9DB4C8")], opacity=1)
         d["sun"].set_opacity(0)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "loss": [("мороз", "shrug", "wind"), ("наружу", "point", None)],
+            "insulate": [("утепляют", "point", "whoosh"), ("утеплителя", "thumb", None)],
+            "fact": [("любопытный", "think", "pop"), ("греет", "no", None), ("воздуха", "explain", None), ("пуховик", "thumb", "ding")],
+        }
+        self.host = host(self, -4.8, 10, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=11).move_to([0, 1.0, 0])
         flakes = sim_snow(self, n=50, area=(-6, 6, 5))
@@ -1233,6 +1311,13 @@ class S13Finish(StudioScene):
     def construct(self):
         d = site(12)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "facade": [("отделка", "explain", "whoosh"), ("одежда", "point", None), ("ветер", "explain", "wind")],
+            "inside": [("свет", "point", "click"), ("хочется", "cheer", "ding")],
+        }
+        self.host = host(self, -4.3, 12, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=10).move_to([0, 0.8, 0])
         y0, y1 = house.wall_y0, house.wall_top
@@ -1317,6 +1402,14 @@ class S15Final(StudioScene):
     def construct(self):
         d = site(14, sunset=True)
         add_site(self, d)
+        live_backdrop(self, d, birds=False)
+        self.cue_table = {
+            "done": [("дом", "cheer", "ding", 1.4)],
+            "hidden": [("спрятано", "explain", "whoosh"), ("подушка", "point", "pop"), ("арматура", "point", "pop"), ("трубы", "point", "pop"), ("утеплителя", "point", "pop")],
+            "outro": [("следующих", "explain", None), ("Оставайтесь", "wave", "ding", 1.6)],
+        }
+        self.host = host(self, -4.4, 14, facing=1)
+        self.drift(0.006)
         house = d["house"]
         self.camera.frame.set(width=14.2).move_to([0, 0.3, 0])
         with self.beat("done") as b:

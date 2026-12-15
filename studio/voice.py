@@ -78,19 +78,19 @@ def _edges(x, thr=0.01, win=480):
     return max(0, on[0] * win - win), min(len(x), (on[-1] + 2) * win)
 
 
-def synth_beat(text, voice, rate, pitch, retries=6, log=print):
+def synth_beat(text, voice, rate, pitch, retries=14, log=print):
     """Синтез фразы по предложениям. Возвращает (сигнал float32, слова с временем)."""
     lead = 0.06
     chunks, words, t = [np.zeros(int(SR * lead), dtype=np.float32)], [], lead
     for sent in split_sentences(text):
         for attempt in range(retries):
             try:
-                mp3, ws = asyncio.run(_synth(sent, voice, rate, pitch))
+                mp3, ws = asyncio.run(asyncio.wait_for(_synth(sent, voice, rate, pitch), 40))   # сервис иногда «зависает»
                 if len(mp3) > 1000:
                     break
             except Exception as e:   # сервис иногда сбрасывает запрос — повторяем
                 log(f"  повтор: {type(e).__name__}")
-            time.sleep(6 + attempt * 2)
+            time.sleep(min(60, 6 + attempt * 4))
         else:
             raise RuntimeError(f"Не удалось озвучить: {sent}")
         x = _decode(mp3)

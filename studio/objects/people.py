@@ -115,6 +115,7 @@ class Person(VGroup):
         arm_l.rotate(st["la"], about_point=SHOULDER_L)
         arm_r.rotate(st["ra"], about_point=SHOULDER_R)
         head.rotate(st["head"], about_point=NECK)
+        self._face(head, st)
         if st["lean"]:
             VGroup(arm_l, body, arm_r, head).rotate(st["lean"], about_point=np.array([0, 0.6, 0]))
         VGroup(legs, arm_l, body, arm_r, head).shift(UP * st["lift"])
@@ -124,6 +125,9 @@ class Person(VGroup):
         self.become(fresh)
         self.pose_state = st
         return self
+
+    def _face(self, head, st):
+        """Мимика (переопределяется у героя): рот, моргание."""
 
     def face(self, direction):
         """Повернуть лицом вправо (1) или влево (-1) — мгновенно."""
@@ -138,7 +142,8 @@ class Person(VGroup):
 
         def upd(m, a):
             m._apply(**fn(a, start))
-        return UpdateFromAlphaFunc(self, upd, run_time=run_time, rate_func=rate_func)
+        # suspend_mobject_updating=False: пока идёт жест, продолжают работать моргание и речь
+        return UpdateFromAlphaFunc(self, upd, run_time=run_time, rate_func=rate_func, suspend_mobject_updating=False)
 
     def walk_to(self, x, run_time=2.0, steps_per_sec=2.2):
         """Идти по горизонтали к координате x (ступни), с шагом и покачиванием."""
@@ -158,30 +163,37 @@ class Person(VGroup):
                         ra=0.6 * amp * np.sin(ph), lift=0.03 * abs(np.sin(ph)), lean=-0.05 * min(1, a * 6, (1 - a) * 6))
         return self._anim(fn, run_time)
 
-    def gesture(self, kind="point", run_time=1.2):
-        """point — показать рукой вперёд; wave — помахать; surprise — удивиться;
-        shrug — развести руками; think — почесать голову; nod — кивнуть; cheer — радость."""
-        env = lambda a: np.sin(PI * min(1.0, a / 0.25)) if a < 0.25 else (1 if a < 0.75 else np.sin(PI / 2 * (1 - a) / 0.25))
-        hold = lambda a: min(1, a / 0.2, (1 - a) / 0.2)
+    @staticmethod
+    def gesture_pose(kind, a):
+        """Поза жеста в момент a (0..1): point, wave, surprise, shrug, think, nod, cheer."""
+        h = min(1, a / 0.2, (1 - a) / 0.2)
+        if kind == "point":
+            return dict(ra=1.75 * h, la=0, head=0.08 * h)
+        if kind == "point_down":
+            return dict(ra=0.9 * h, la=0, head=-0.15 * h)
+        if kind == "wave":
+            return dict(ra=2.6 * h + 0.35 * h * np.sin(2 * PI * 3 * a), head=0.06 * h)
+        if kind == "surprise":
+            return dict(la=-2.4 * h, ra=2.4 * h, lift=0.12 * np.sin(PI * min(1, a / 0.35)) if a < 0.35 else 0, head=-0.1 * h)
+        if kind == "shrug":
+            return dict(la=-0.9 * h, ra=0.9 * h, head=0.15 * h * np.sin(2 * PI * a))
+        if kind == "think":
+            return dict(ra=2.8 * h, head=-0.12 * h, lean=0.03 * h)
+        if kind == "nod":
+            return dict(head=-0.18 * np.sin(2 * PI * 2 * a) * h)
+        if kind == "cheer":
+            return dict(la=-2.7 * h, ra=2.7 * h, lift=0.1 * abs(np.sin(2 * PI * 2 * a)) * h)
+        if kind == "explain":   # «объясняет»: руки в стороны и обратно
+            return dict(la=-0.7 * h * (0.6 + 0.4 * np.sin(2 * PI * 2 * a)), ra=0.9 * h * (0.6 + 0.4 * np.sin(2 * PI * 2 * a + 1)))
+        if kind == "no":        # покачать головой
+            return dict(head=0.15 * np.sin(2 * PI * 3 * a) * h, ra=0.5 * h)
+        if kind == "thumb":     # «класс»
+            return dict(ra=2.2 * h, head=0.05 * h)
+        return {}
 
-        def fn(a, s):
-            h = hold(a)
-            if kind == "point":
-                return dict(ra=1.75 * h, la=0, head=0.08 * h)
-            if kind == "wave":
-                return dict(ra=2.6 * h + 0.35 * h * np.sin(2 * PI * 3 * a), head=0.06 * h)
-            if kind == "surprise":
-                return dict(la=-2.4 * h, ra=2.4 * h, lift=0.12 * np.sin(PI * min(1, a / 0.35)) if a < 0.35 else 0, head=-0.1 * h)
-            if kind == "shrug":
-                return dict(la=-0.9 * h, ra=0.9 * h, head=0.15 * h * np.sin(2 * PI * a))
-            if kind == "think":
-                return dict(ra=2.8 * h, head=-0.12 * h, lean=0.03 * h)
-            if kind == "nod":
-                return dict(head=-0.18 * np.sin(2 * PI * 2 * a) * h)
-            if kind == "cheer":
-                return dict(la=-2.7 * h, ra=2.7 * h, lift=0.1 * abs(np.sin(2 * PI * 2 * a)) * h)
-            return {}
-        return self._anim(fn, run_time)
+    def gesture(self, kind="point", run_time=1.2):
+        """Жест как анимация (см. gesture_pose)."""
+        return self._anim(lambda a, s: self.gesture_pose(kind, a), run_time)
 
     def work(self, run_time=3.0, speed=1.0):
         """Работа инструментом: лопата — копать, мастерок — класть, молоток — забивать."""
@@ -204,5 +216,5 @@ class Person(VGroup):
     def rest(self, run_time=0.4):
         """Вернуться в спокойную позу."""
         def fn(a, s):
-            return {k: v * (1 - rate_functions.smooth(a)) for k, v in s.items()}
+            return {k: v * (1 - rate_functions.smooth(a)) for k, v in s.items() if k not in ("mouth", "blink")}
         return self._anim(fn, run_time)
